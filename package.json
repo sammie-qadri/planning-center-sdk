@@ -1,0 +1,77 @@
+{
+  "name": "planning-center-sdk",
+  "version": "0.1.0",
+  "description": "TypeScript SDK for Planning Center Online OAuth and API — supports Auth.js v5, People, Services, Webhooks, OIDC, PKCE, and rate-limited API client",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./next-auth": {
+      "types": "./dist/next-auth/index.d.ts",
+      "import": "./dist/next-auth/index.js",
+      "require": "./dist/next-auth/index.cjs"
+    },
+    "./people": {
+      "types": "./dist/people/index.d.ts",
+      "import": "./dist/people/index.js",
+      "require": "./dist/people/index.cjs"
+    },
+    "./services": {
+      "types": "./dist/services/index.d.ts",
+      "import": "./dist/services/index.js",
+      "require": "./dist/services/index.cjs"
+    },
+    "./webhooks": {
+      "types": "./dist/webhooks/index.d.ts",
+      "import": "./dist/webhooks/index.js",
+      "require": "./dist/webhooks/index.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "package.json"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "lint": "tsc --noEmit",
+    "type-check": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "peerDependencies": {
+    "next-auth": ">=5.0.0-beta.0"
+  },
+  "peerDependenciesMeta": {
+    "next-auth": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^25.5.2",
+    "@vitest/coverage-v8": "^3.1.1",
+    "msw": "^2.7.3",
+    "next-auth": "^5.0.0-beta.30",
+    "tsup": "^8.4.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.1"
+  },
+  "keywords": [
+    "planning-center",
+    "pco",
+    "oauth",
+    "church",
+    "api",
+    "next-auth",
+    "auth.js"
+  ],
+  "license": "MIT"
+}
