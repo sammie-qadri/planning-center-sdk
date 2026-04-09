@@ -1,15 +1,23 @@
 // src/services/api.ts
+function assertNumericId(id, label) {
+  if (!/^\d+$/.test(id)) {
+    throw new Error(`Invalid ${label}: expected a numeric ID, got "${id}"`);
+  }
+}
 async function fetchServiceTypes(client) {
   const data = await client.get("/services/v2/service_types");
   return data.data ?? [];
 }
 async function fetchUpcomingPlans(client, serviceTypeId, count = 4) {
+  assertNumericId(serviceTypeId, "serviceTypeId");
   const data = await client.get(
     `/services/v2/service_types/${serviceTypeId}/plans?filter=future&per_page=${count}&fields[Plan]=title,dates,sort_date`
   );
   return data.data ?? [];
 }
 async function fetchPlanTimes(client, serviceTypeId, planId) {
+  assertNumericId(serviceTypeId, "serviceTypeId");
+  assertNumericId(planId, "planId");
   const data = await client.get(
     `/services/v2/service_types/${serviceTypeId}/plans/${planId}/plan_times?fields[PlanTime]=starts_at,ends_at,time_type`
   );
@@ -22,6 +30,8 @@ async function fetchPlanTimes(client, serviceTypeId, planId) {
   return times;
 }
 async function fetchPlanTeamMembers(client, serviceTypeId, planId) {
+  assertNumericId(serviceTypeId, "serviceTypeId");
+  assertNumericId(planId, "planId");
   const url = `/services/v2/service_types/${serviceTypeId}/plans/${planId}/team_members?per_page=100&fields[PlanPerson]=name,status,team_position_name,person`;
   const data = await client.get(url);
   return (data.data ?? []).filter(
@@ -29,6 +39,7 @@ async function fetchPlanTeamMembers(client, serviceTypeId, planId) {
   );
 }
 async function fetchTeamPositionAssignments(client, teamId) {
+  assertNumericId(teamId, "teamId");
   const personPositions = /* @__PURE__ */ new Map();
   const data = await client.get(
     `/services/v2/teams/${teamId}/person_team_position_assignments?per_page=100&include=team_position&fields[PersonTeamPositionAssignment]=person,team_position&fields[TeamPosition]=name`

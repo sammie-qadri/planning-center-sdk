@@ -1,3 +1,10 @@
+/** Validates that an ID is a safe numeric string before URL interpolation. */
+function assertNumericId(id: string, label: string): void {
+  if (!/^\d+$/.test(id)) {
+    throw new Error(`Invalid ${label}: expected a numeric ID, got "${id}"`)
+  }
+}
+
 import type {
   PCOClient,
   PCOPlan,
@@ -29,6 +36,7 @@ export async function fetchUpcomingPlans(
   serviceTypeId: string,
   count = 4
 ): Promise<PCOPlan[]> {
+  assertNumericId(serviceTypeId, 'serviceTypeId')
   const data = await client.get<JsonApiCollectionResponse>(
     `/services/v2/service_types/${serviceTypeId}/plans?filter=future&per_page=${count}&fields[Plan]=title,dates,sort_date`
   )
@@ -44,6 +52,8 @@ export async function fetchPlanTimes(
   serviceTypeId: string,
   planId: string
 ): Promise<PCOPlanTime[]> {
+  assertNumericId(serviceTypeId, 'serviceTypeId')
+  assertNumericId(planId, 'planId')
   const data = await client.get<JsonApiCollectionResponse>(
     `/services/v2/service_types/${serviceTypeId}/plans/${planId}/plan_times?fields[PlanTime]=starts_at,ends_at,time_type`
   )
@@ -65,6 +75,8 @@ export async function fetchPlanTeamMembers(
   serviceTypeId: string,
   planId: string
 ): Promise<PCOTeamMember[]> {
+  assertNumericId(serviceTypeId, 'serviceTypeId')
+  assertNumericId(planId, 'planId')
   const url = `/services/v2/service_types/${serviceTypeId}/plans/${planId}/team_members?per_page=100&fields[PlanPerson]=name,status,team_position_name,person`
   const data = await client.get<JsonApiCollectionResponse>(url)
   return ((data.data ?? []) as PCOTeamMember[]).filter(
@@ -80,6 +92,7 @@ export async function fetchTeamPositionAssignments(
   client: PCOClient,
   teamId: string
 ): Promise<Map<string, string>> {
+  assertNumericId(teamId, 'teamId')
   const personPositions = new Map<string, string>()
   const data = await client.get<{ data: PCOAssignment[]; included?: PCOTeamPosition[] }>(
     `/services/v2/teams/${teamId}/person_team_position_assignments?per_page=100&include=team_position&fields[PersonTeamPositionAssignment]=person,team_position&fields[TeamPosition]=name`

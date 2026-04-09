@@ -7,15 +7,32 @@ const UNRESERVED_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01
 
 /**
  * Generates a cryptographically random PKCE code verifier.
- * Length: 43–128 characters using unreserved URL characters [A-Za-z0-9._~-].
+ * Length: 128 characters using unreserved URL characters [A-Za-z0-9._~-].
+ *
+ * Uses rejection sampling to eliminate modular bias — bytes that would
+ * produce a non-uniform distribution are discarded and re-sampled.
  */
 export function generateCodeVerifier(): string {
   const length = 128
-  const array = new Uint8Array(length)
-  crypto.getRandomValues(array)
-  return Array.from(array)
-    .map((byte) => UNRESERVED_CHARS[byte % UNRESERVED_CHARS.length])
-    .join('')
+  const chars = UNRESERVED_CHARS
+  // Reject bytes >= this threshold to eliminate modular bias.
+  // 256 % 66 = 4, so bytes 252–255 would over-represent chars 0–3.
+  const limit = 256 - (256 % chars.length)
+  const result: string[] = []
+
+  while (result.length < length) {
+    // Over-sample to minimise loop iterations after rejection
+    const array = new Uint8Array(length * 2)
+    crypto.getRandomValues(array)
+    for (const byte of array) {
+      if (result.length >= length) break
+      if (byte < limit) {
+        result.push(chars[byte % chars.length])
+      }
+    }
+  }
+
+  return result.join('')
 }
 
 /**

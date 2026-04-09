@@ -7,7 +7,10 @@ export { J as JsonApiCollectionResponse, h as JsonApiResource, i as JsonApiSingl
  */
 /**
  * Generates a cryptographically random PKCE code verifier.
- * Length: 43–128 characters using unreserved URL characters [A-Za-z0-9._~-].
+ * Length: 128 characters using unreserved URL characters [A-Za-z0-9._~-].
+ *
+ * Uses rejection sampling to eliminate modular bias — bytes that would
+ * produce a non-uniform distribution are discarded and re-sampled.
  */
 declare function generateCodeVerifier(): string;
 /**

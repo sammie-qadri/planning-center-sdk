@@ -1,4 +1,9 @@
 // src/people/api.ts
+function assertNumericId(id, label) {
+  if (!/^\d+$/.test(id)) {
+    throw new Error(`Invalid ${label}: expected a numeric ID, got "${id}"`);
+  }
+}
 async function fetchCurrentUser(client) {
   const response = await client.get("/people/v2/me");
   return response.data;
@@ -26,22 +31,27 @@ async function fetchPeople(client, options) {
   return client.get(`/people/v2/people${query ? `?${query}` : ""}`);
 }
 async function fetchPerson(client, personId) {
+  assertNumericId(personId, "personId");
   const response = await client.get(`/people/v2/people/${personId}`);
   return response.data;
 }
 async function fetchPersonEmails(client, personId) {
+  assertNumericId(personId, "personId");
   const response = await client.get(`/people/v2/people/${personId}/emails`);
   return response.data ?? [];
 }
 async function fetchPersonPhoneNumbers(client, personId) {
+  assertNumericId(personId, "personId");
   const response = await client.get(`/people/v2/people/${personId}/phone_numbers`);
   return response.data ?? [];
 }
 async function fetchPersonAddresses(client, personId) {
+  assertNumericId(personId, "personId");
   const response = await client.get(`/people/v2/people/${personId}/addresses`);
   return response.data ?? [];
 }
 async function fetchPersonHouseholds(client, personId) {
+  assertNumericId(personId, "personId");
   const response = await client.get(`/people/v2/people/${personId}/households`);
   return response.data ?? [];
 }

@@ -14,7 +14,7 @@ import {
 // ── Test fixtures ─────────────────────────────────────────────────────────────
 
 const mockPCPlan = {
-  id: 'pc-plan-1',
+  id: '99001',
   type: 'Plan',
   attributes: {
     title: 'Sunday Morning Service',
@@ -51,7 +51,7 @@ const mockPCTeamMembers = [
     type: 'TeamMember',
     attributes: { name: 'Sam Volunteer', status: 'C' },
     relationships: {
-      person: { data: { id: 'pc-person-1', type: 'Person' } },
+      person: { data: { id: '88001', type: 'Person' } },
     },
   },
   {
@@ -125,18 +125,18 @@ describe('fetchServiceTypes', () => {
 describe('fetchUpcomingPlans', () => {
   it('fetches plans with correct count parameter', async () => {
     const client = createMockClient(() => ({ data: [mockPCPlan] }))
-    const plans = await fetchUpcomingPlans(client, 'svc-123', 4)
+    const plans = await fetchUpcomingPlans(client, '12300', 4)
 
     expect(plans).toHaveLength(1)
-    expect(plans[0].id).toBe('pc-plan-1')
+    expect(plans[0].id).toBe('99001')
     expect(client.get).toHaveBeenCalledWith(
-      '/services/v2/service_types/svc-123/plans?filter=future&per_page=4&fields[Plan]=title,dates,sort_date'
+      '/services/v2/service_types/12300/plans?filter=future&per_page=4&fields[Plan]=title,dates,sort_date'
     )
   })
 
   it('returns empty array when no plans', async () => {
     const client = createMockClient(() => ({ data: [] }))
-    const plans = await fetchUpcomingPlans(client, 'svc-123')
+    const plans = await fetchUpcomingPlans(client, '12300')
     expect(plans).toHaveLength(0)
   })
 
@@ -147,16 +147,16 @@ describe('fetchUpcomingPlans', () => {
       { id: '3', type: 'Plan', attributes: { title: 'Service 3' } },
     ]
     const client = createMockClient(() => ({ data: multiplePlans }))
-    const plans = await fetchUpcomingPlans(client, 'svc-123')
+    const plans = await fetchUpcomingPlans(client, '12300')
     expect(plans).toHaveLength(3)
     expect(plans.map(p => p.id)).toEqual(['1', '2', '3'])
   })
 
   it('uses default count of 4', async () => {
     const client = createMockClient(() => ({ data: [] }))
-    await fetchUpcomingPlans(client, 'svc-123')
+    await fetchUpcomingPlans(client, '12300')
     expect(client.get).toHaveBeenCalledWith(
-      '/services/v2/service_types/svc-123/plans?filter=future&per_page=4&fields[Plan]=title,dates,sort_date'
+      '/services/v2/service_types/12300/plans?filter=future&per_page=4&fields[Plan]=title,dates,sort_date'
     )
   })
 })
@@ -168,7 +168,7 @@ describe('fetchPlanTimes', () => {
     // Return them in reverse order to test sorting
     const reversed = [...mockPCPlanTimes].reverse()
     const client = createMockClient(() => ({ data: reversed }))
-    const times = await fetchPlanTimes(client, 'svc-123', 'plan-1')
+    const times = await fetchPlanTimes(client, '12300', '10001')
 
     expect(times).toHaveLength(2)
     // Should be sorted ascending
@@ -183,7 +183,7 @@ describe('fetchPlanTimes', () => {
       { id: '3', type: 'PlanTime', attributes: { starts_at: '2026-03-22T15:00:00Z', ends_at: '2026-03-22T16:00:00Z', time_type: 'service' } },
     ]
     const client = createMockClient(() => ({ data: mixed }))
-    const times = await fetchPlanTimes(client, 'svc-123', 'plan-1')
+    const times = await fetchPlanTimes(client, '12300', '10001')
 
     expect(times).toHaveLength(2)
     expect(times.map(t => t.id)).toEqual(['1', '3'])
@@ -191,9 +191,9 @@ describe('fetchPlanTimes', () => {
 
   it('passes sparse fields parameter in the API URL', async () => {
     const client = createMockClient(() => ({ data: [] }))
-    await fetchPlanTimes(client, 'svc-123', 'plan-1')
+    await fetchPlanTimes(client, '12300', '10001')
     expect(client.get).toHaveBeenCalledWith(
-      '/services/v2/service_types/svc-123/plans/plan-1/plan_times?fields[PlanTime]=starts_at,ends_at,time_type'
+      '/services/v2/service_types/12300/plans/10001/plan_times?fields[PlanTime]=starts_at,ends_at,time_type'
     )
   })
 })
@@ -203,7 +203,7 @@ describe('fetchPlanTimes', () => {
 describe('fetchPlanTeamMembers', () => {
   it('fetches team members for a plan', async () => {
     const client = createMockClient(() => ({ data: mockPCTeamMembers }))
-    const members = await fetchPlanTeamMembers(client, 'svc-123', 'plan-1')
+    const members = await fetchPlanTeamMembers(client, '12300', '10001')
 
     expect(members).toHaveLength(2)
     expect(members[0].attributes.name).toBe('Sam Volunteer')
@@ -216,7 +216,7 @@ describe('fetchPlanTeamMembers', () => {
       { id: 'm-3', type: 'TeamMember', attributes: { name: 'Declined Person', status: 'D' }, relationships: { person: { data: { id: 'pc-3', type: 'Person' } } } },
     ]
     const client = createMockClient(() => ({ data: mixed }))
-    const members = await fetchPlanTeamMembers(client, 'svc-123', 'plan-1')
+    const members = await fetchPlanTeamMembers(client, '12300', '10001')
 
     expect(members).toHaveLength(2)
     expect(members.map(m => m.attributes.name)).toEqual(['Confirmed Person', 'Unconfirmed Person'])
@@ -225,9 +225,9 @@ describe('fetchPlanTeamMembers', () => {
 
   it('passes per_page and sparse fields parameters in the API URL', async () => {
     const client = createMockClient(() => ({ data: [] }))
-    await fetchPlanTeamMembers(client, 'svc-123', 'plan-1')
+    await fetchPlanTeamMembers(client, '12300', '10001')
     expect(client.get).toHaveBeenCalledWith(
-      '/services/v2/service_types/svc-123/plans/plan-1/team_members?per_page=100&fields[PlanPerson]=name,status,team_position_name,person'
+      '/services/v2/service_types/12300/plans/10001/team_members?per_page=100&fields[PlanPerson]=name,status,team_position_name,person'
     )
   })
 })
@@ -240,7 +240,7 @@ describe('fetchTeamPositionAssignments', () => {
       data: mockPCCoffeeTeamAssignments,
       included: mockPCTeamPositions,
     }))
-    const positions = await fetchTeamPositionAssignments(client, 'team-456')
+    const positions = await fetchTeamPositionAssignments(client, '45600')
 
     expect(positions).toBeInstanceOf(Map)
     expect(positions.size).toBe(1)
@@ -260,21 +260,21 @@ describe('fetchTeamPositionAssignments', () => {
       ],
       included: mockPCTeamPositions,
     }))
-    const positions = await fetchTeamPositionAssignments(client, 'team-456')
+    const positions = await fetchTeamPositionAssignments(client, '45600')
     expect(positions.size).toBe(0)
   })
 
   it('returns empty map when no assignments exist', async () => {
     const client = createMockClient(() => ({ data: [], included: [] }))
-    const positions = await fetchTeamPositionAssignments(client, 'team-456')
+    const positions = await fetchTeamPositionAssignments(client, '45600')
     expect(positions.size).toBe(0)
   })
 
   it('passes per_page and sparse fields parameters in the API URL', async () => {
     const client = createMockClient(() => ({ data: [], included: [] }))
-    await fetchTeamPositionAssignments(client, 'team-456')
+    await fetchTeamPositionAssignments(client, '45600')
     expect(client.get).toHaveBeenCalledWith(
-      '/services/v2/teams/team-456/person_team_position_assignments?per_page=100&include=team_position&fields[PersonTeamPositionAssignment]=person,team_position&fields[TeamPosition]=name'
+      '/services/v2/teams/45600/person_team_position_assignments?per_page=100&include=team_position&fields[PersonTeamPositionAssignment]=person,team_position&fields[TeamPosition]=name'
     )
   })
 })
@@ -287,7 +287,7 @@ describe('fetchCoffeeTeamMemberIds', () => {
       data: mockPCCoffeeTeamAssignments,
       included: mockPCTeamPositions,
     }))
-    const ids = await fetchCoffeeTeamMemberIds(client, 'team-456')
+    const ids = await fetchCoffeeTeamMemberIds(client, '45600')
 
     expect(ids.size).toBe(1)
     expect(ids.has('pc-barista-1')).toBe(true)
@@ -308,7 +308,7 @@ describe('fetchCoffeeTeamMemberIds', () => {
       ],
       included: mockPCTeamPositions,
     }))
-    const ids = await fetchCoffeeTeamMemberIds(client, 'team-456')
+    const ids = await fetchCoffeeTeamMemberIds(client, '45600')
 
     expect(ids.has('pc-halftime-person')).toBe(false)
     expect(ids.has('pc-barista-1')).toBe(true)
@@ -328,7 +328,7 @@ describe('fetchCoffeeTeamMemberIds', () => {
       ],
       included: mockPCTeamPositions,
     }))
-    const ids = await fetchCoffeeTeamMemberIds(client, 'team-456')
+    const ids = await fetchCoffeeTeamMemberIds(client, '45600')
     expect(ids.size).toBe(0)
   })
 })

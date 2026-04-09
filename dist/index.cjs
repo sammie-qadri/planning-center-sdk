@@ -40,9 +40,20 @@ module.exports = __toCommonJS(src_exports);
 var UNRESERVED_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
 function generateCodeVerifier() {
   const length = 128;
-  const array = new Uint8Array(length);
-  crypto.getRandomValues(array);
-  return Array.from(array).map((byte) => UNRESERVED_CHARS[byte % UNRESERVED_CHARS.length]).join("");
+  const chars = UNRESERVED_CHARS;
+  const limit = 256 - 256 % chars.length;
+  const result = [];
+  while (result.length < length) {
+    const array = new Uint8Array(length * 2);
+    crypto.getRandomValues(array);
+    for (const byte of array) {
+      if (result.length >= length) break;
+      if (byte < limit) {
+        result.push(chars[byte % chars.length]);
+      }
+    }
+  }
+  return result.join("");
 }
 async function generateCodeChallenge(verifier) {
   const encoder = new TextEncoder();

@@ -1,3 +1,10 @@
+/** Validates that an ID is a safe numeric string before URL interpolation. */
+function assertNumericId(id: string, label: string): void {
+  if (!/^\d+$/.test(id)) {
+    throw new Error(`Invalid ${label}: expected a numeric ID, got "${id}"`)
+  }
+}
+
 import type {
   PCOClient,
   PCOPerson,
@@ -69,6 +76,7 @@ export async function fetchPeople(
  * GET /people/v2/people/:id
  */
 export async function fetchPerson(client: PCOClient, personId: string): Promise<PCOPerson> {
+  assertNumericId(personId, 'personId')
   const response = await client.get<JsonApiSingleResponse>(`/people/v2/people/${personId}`)
   return response.data as PCOPerson
 }
@@ -78,6 +86,7 @@ export async function fetchPerson(client: PCOClient, personId: string): Promise<
  * GET /people/v2/people/:id/emails
  */
 export async function fetchPersonEmails(client: PCOClient, personId: string): Promise<PCOEmail[]> {
+  assertNumericId(personId, 'personId')
   const response = await client.get<JsonApiCollectionResponse>(`/people/v2/people/${personId}/emails`)
   return (response.data ?? []) as PCOEmail[]
 }
@@ -87,6 +96,7 @@ export async function fetchPersonEmails(client: PCOClient, personId: string): Pr
  * GET /people/v2/people/:id/phone_numbers
  */
 export async function fetchPersonPhoneNumbers(client: PCOClient, personId: string): Promise<PCOPhoneNumber[]> {
+  assertNumericId(personId, 'personId')
   const response = await client.get<JsonApiCollectionResponse>(`/people/v2/people/${personId}/phone_numbers`)
   return (response.data ?? []) as PCOPhoneNumber[]
 }
@@ -96,6 +106,7 @@ export async function fetchPersonPhoneNumbers(client: PCOClient, personId: strin
  * GET /people/v2/people/:id/addresses
  */
 export async function fetchPersonAddresses(client: PCOClient, personId: string): Promise<PCOAddress[]> {
+  assertNumericId(personId, 'personId')
   const response = await client.get<JsonApiCollectionResponse>(`/people/v2/people/${personId}/addresses`)
   return (response.data ?? []) as PCOAddress[]
 }
@@ -105,6 +116,7 @@ export async function fetchPersonAddresses(client: PCOClient, personId: string):
  * GET /people/v2/people/:id/households
  */
 export async function fetchPersonHouseholds(client: PCOClient, personId: string): Promise<PCOHousehold[]> {
+  assertNumericId(personId, 'personId')
   const response = await client.get<JsonApiCollectionResponse>(`/people/v2/people/${personId}/households`)
   return (response.data ?? []) as PCOHousehold[]
 }

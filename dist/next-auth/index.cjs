@@ -48,6 +48,9 @@ function PlanningCenterProvider(config) {
             }
           }
         );
+        if (!response.ok) {
+          throw new Error(`PCO userinfo request failed: ${response.status} ${response.statusText}`);
+        }
         return response.json();
       }
     },
