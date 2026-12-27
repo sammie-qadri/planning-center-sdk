@@ -97,6 +97,35 @@ describe('exchangeCodeForToken', () => {
 
     await expect(exchangeCodeForToken(config, 'bad-code')).rejects.toThrow()
   })
+
+  it('reports the OAuth error code but never the response body', async () => {
+    server.use(
+      http.post('https://api.planningcenteronline.com/oauth/token', () => {
+        return HttpResponse.json(
+          { error: 'invalid_grant', error_description: 'secret-looking detail abc123' },
+          { status: 400 },
+        )
+      })
+    )
+
+    const err = await exchangeCodeForToken(config, 'bad-code').catch((e) => e)
+    expect(err.name).toBe('PCOError')
+    expect(err.statusCode).toBe(400)
+    expect(err.errors[0].code).toBe('invalid_grant')
+    expect(err.message).toBe('PCO OAuth error: 400 (invalid_grant)')
+    expect(JSON.stringify(err) + err.message).not.toContain('abc123')
+  })
+
+  it('uses a generic code when the error body is not JSON', async () => {
+    server.use(
+      http.post('https://api.planningcenteronline.com/oauth/token', () => {
+        return new HttpResponse('<html>bad gateway</html>', { status: 502 })
+      })
+    )
+
+    const err = await exchangeCodeForToken(config, 'bad-code').catch((e) => e)
+    expect(err.message).toBe('PCO OAuth error: 502 (oauth_error)')
+  })
 })
 
 describe('refreshToken', () => {

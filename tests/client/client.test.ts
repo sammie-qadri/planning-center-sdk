@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest'
 import { setupServer } from 'msw/node'
 import { http, HttpResponse } from 'msw'
-import { createPCOClient } from '../../src/client/client'
+import { createPCOClient, resolvePCOUrl } from '../../src/client/client'
+import { fetchAllPages } from '../../src/client/paginate'
 import { PCOError } from '../../src/types'
 
 const server = setupServer()
@@ -120,6 +121,7 @@ describe('createPCOClient - error handling', () => {
     const client = createPCOClient({
       auth: { type: 'bearer', accessToken: 'tok' },
       userAgent: 'TestApp/1.0',
+      maxRetries: 0,
     })
 
     await expect(client.get('/people/v2/people')).rejects.toThrow(PCOError)
@@ -270,5 +272,170 @@ describe('createPCOClient - HTTP methods', () => {
     const result = await client.get('/people/v2/people')
 
     expect(result).toEqual(mockData)
+  })
+})
+
+describe('createPCOClient - resilience', () => {
+  const make = (extra = {}) =>
+    createPCOClient({
+      auth: { type: 'bearer', accessToken: 'tok' },
+      userAgent: 'TestApp/1.0',
+      maxRetryDelayMs: 5,
+      ...extra,
+    })
+
+  it('retries a GET after a 5xx and succeeds', async () => {
+    let calls = 0
+    server.use(
+      http.get(`${BASE}/people/v2/people`, () => {
+        calls++
+        return calls < 3
+          ? HttpResponse.json({ errors: [] }, { status: 503 })
+          : HttpResponse.json({ data: [{ id: '1' }] })
+      }),
+    )
+    const result = await make().get<{ data: unknown[] }>('/people/v2/people')
+    expect(result.data).toHaveLength(1)
+    expect(calls).toBe(3)
+  })
+
+  it('does not repeat a POST after a 5xx', async () => {
+    let calls = 0
+    server.use(
+      http.post(`${BASE}/people/v2/people`, () => {
+        calls++
+        return HttpResponse.json({ errors: [] }, { status: 500 })
+      }),
+    )
+    await expect(make().post('/people/v2/people', {})).rejects.toMatchObject({ statusCode: 500 })
+    expect(calls).toBe(1)
+  })
+
+  it('retries a GET after a network error, then reports it without detail', async () => {
+    let calls = 0
+    server.use(
+      http.get(`${BASE}/people/v2/people`, () => {
+        calls++
+        return HttpResponse.error()
+      }),
+    )
+    const err = await make({ maxRetries: 2 }).get('/people/v2/people').catch((e) => e)
+    expect(err).toBeInstanceOf(PCOError)
+    expect(err.statusCode).toBe(0)
+    expect(err.message).toBe('PCO API request failed: network error')
+    expect(calls).toBe(3)
+  })
+
+  it('caps a huge Retry-After at maxRetryDelayMs', async () => {
+    let calls = 0
+    server.use(
+      http.get(`${BASE}/people/v2/people`, () => {
+        calls++
+        return calls === 1
+          ? HttpResponse.json({ errors: [] }, { status: 429, headers: { 'Retry-After': '3600' } })
+          : HttpResponse.json({ data: [] })
+      }),
+    )
+    const started = Date.now()
+    await make().get('/people/v2/people')
+    expect(Date.now() - started).toBeLessThan(2000)
+    expect(calls).toBe(2)
+  })
+
+  it('ignores an unusable Retry-After and still backs off within the cap', async () => {
+    let calls = 0
+    server.use(
+      http.get(`${BASE}/people/v2/people`, () => {
+        calls++
+        return calls === 1
+          ? HttpResponse.json({ errors: [] }, { status: 429, headers: { 'Retry-After': 'soon' } })
+          : HttpResponse.json({ data: [] })
+      }),
+    )
+    await make().get('/people/v2/people')
+    expect(calls).toBe(2)
+  })
+
+  it('times out a request that never answers', async () => {
+    server.use(
+      http.get(`${BASE}/people/v2/people`, async () => {
+        await new Promise((r) => setTimeout(r, 500))
+        return HttpResponse.json({ data: [] })
+      }),
+    )
+    const err = await make({ timeoutMs: 20, maxRetries: 0 }).get('/people/v2/people').catch((e) => e)
+    expect(err).toBeInstanceOf(PCOError)
+    expect(err.message).toMatch(/timed out after 20 ms/)
+  })
+
+  it('asks a token function for the current token on every request', async () => {
+    const seen: (string | null)[] = []
+    server.use(
+      http.get(`${BASE}/people/v2/me`, ({ request }) => {
+        seen.push(request.headers.get('Authorization'))
+        return HttpResponse.json({ data: {} })
+      }),
+    )
+    let n = 0
+    const client = createPCOClient({
+      auth: { type: 'bearer', accessToken: async () => `tok-${++n}` },
+      userAgent: 'TestApp/1.0',
+    })
+    await client.get('/people/v2/me')
+    await client.get('/people/v2/me')
+    expect(seen).toEqual(['Bearer tok-1', 'Bearer tok-2'])
+  })
+})
+
+describe('resolvePCOUrl', () => {
+  it('prefixes a path with the API base', () => {
+    expect(resolvePCOUrl('/people/v2/me')).toBe(`${BASE}/people/v2/me`)
+  })
+
+  it('accepts a full Planning Center API URL', () => {
+    expect(resolvePCOUrl(`${BASE}/people/v2/people?offset=100`)).toBe(`${BASE}/people/v2/people?offset=100`)
+  })
+
+  it.each([
+    'https://evil.example/people/v2/me',
+    'https://api.planningcenteronline.com.evil.example/x',
+    'http://api.planningcenteronline.com/people/v2/me',
+    '//evil.example/x',
+    'people/v2/me',
+  ])('refuses %s', (value) => {
+    expect(() => resolvePCOUrl(value)).toThrow()
+  })
+
+  it('never sends credentials to another host', async () => {
+    const client = createPCOClient({ auth: { type: 'bearer', accessToken: 'tok' }, userAgent: 'T/1' })
+    await expect(client.get('https://evil.example/steal')).rejects.toThrow(/outside the Planning Center API/)
+  })
+})
+
+describe('fetchAllPages', () => {
+  it('follows links.next across pages and merges data and included', async () => {
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: [{ id: '1' }],
+        included: [{ id: 'a' }],
+        links: { next: `${BASE}/services/v2/x?offset=100` },
+      })
+      .mockResolvedValueOnce({ data: [{ id: '2' }], included: [{ id: 'b' }], links: {} })
+    const all = await fetchAllPages({ get } as never, '/services/v2/x?per_page=100')
+    expect(all.data.map((d) => d.id)).toEqual(['1', '2'])
+    expect(all.included.map((d) => d.id)).toEqual(['a', 'b'])
+    expect(get).toHaveBeenNthCalledWith(2, `${BASE}/services/v2/x?offset=100`)
+  })
+
+  it('handles a page with no data or links', async () => {
+    const get = vi.fn().mockResolvedValueOnce({})
+    expect(await fetchAllPages({ get } as never, '/x')).toEqual({ data: [], included: [] })
+  })
+
+  it('fails loudly past maxPages', async () => {
+    const get = vi.fn().mockResolvedValue({ data: [{ id: '1' }], links: { next: '/x?offset=1' } })
+    await expect(fetchAllPages({ get } as never, '/x', { maxPages: 3 })).rejects.toThrow(/exceeded 3 pages/)
+    expect(get).toHaveBeenCalledTimes(3)
   })
 })

@@ -3,6 +3,7 @@ export {
   fetchCurrentUserEmails,
   fetchCurrentUserPrimaryEmail,
   fetchPeople,
+  fetchAllPeople,
   fetchPerson,
   fetchPersonEmails,
   fetchPersonPhoneNumbers,

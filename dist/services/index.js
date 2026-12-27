@@ -1,3 +1,21 @@
+// src/client/paginate.ts
+async function fetchAllPages(client, path, options = {}) {
+  const maxPages = options.maxPages ?? 50;
+  const data = [];
+  const included = [];
+  let next = path;
+  for (let page = 0; next; page++) {
+    if (page >= maxPages) {
+      throw new Error(`Planning Center list exceeded ${maxPages} pages`);
+    }
+    const response = await client.get(next);
+    data.push(...response?.data ?? []);
+    included.push(...response?.included ?? []);
+    next = response?.links?.next ?? null;
+  }
+  return { data, included };
+}
+
 // src/services/api.ts
 function assertNumericId(id, label) {
   if (!/^\d+$/.test(id)) {
@@ -33,22 +51,23 @@ async function fetchPlanTeamMembers(client, serviceTypeId, planId) {
   assertNumericId(serviceTypeId, "serviceTypeId");
   assertNumericId(planId, "planId");
   const url = `/services/v2/service_types/${serviceTypeId}/plans/${planId}/team_members?per_page=100&fields[PlanPerson]=name,status,team_position_name,person`;
-  const data = await client.get(url);
-  return (data.data ?? []).filter(
+  const { data } = await fetchAllPages(client, url);
+  return data.filter(
     (m) => m.attributes.status === "C" || m.attributes.status === "U"
   );
 }
 async function fetchTeamPositionAssignments(client, teamId) {
   assertNumericId(teamId, "teamId");
   const personPositions = /* @__PURE__ */ new Map();
-  const data = await client.get(
+  const all = await fetchAllPages(
+    client,
     `/services/v2/teams/${teamId}/person_team_position_assignments?per_page=100&include=team_position&fields[PersonTeamPositionAssignment]=person,team_position&fields[TeamPosition]=name`
   );
   const positionNames = /* @__PURE__ */ new Map();
-  for (const item of data.included ?? []) {
+  for (const item of all.included) {
     positionNames.set(item.id, item.attributes.name);
   }
-  for (const assignment of data.data ?? []) {
+  for (const assignment of all.data) {
     const positionId = assignment.relationships?.team_position?.data;
     const posId = positionId && !Array.isArray(positionId) ? positionId.id : void 0;
     const positionName = posId ? positionNames.get(posId) : void 0;
@@ -86,7 +105,8 @@ function parsePCDate(rawDates) {
   const firstPart = rawDates.split(" - ")[0].trim();
   const d = new Date(firstPart);
   if (isNaN(d.getTime())) return null;
-  return d.toISOString().split("T")[0];
+  const utc = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  return utc.toISOString().split("T")[0];
 }
 export {
   computeHalftimeGaps,

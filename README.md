@@ -6,10 +6,12 @@ TypeScript SDK for [Planning Center Online](https://www.planningcenter.com/) (PC
 
 ```bash
 # npm / pnpm / bun
-npm install github:sammie-qadri/planning-center-sdk
-pnpm add github:sammie-qadri/planning-center-sdk
-bun add github:sammie-qadri/planning-center-sdk
+npm install github:sammie-qadri/planning-center-sdk#<tag-or-commit>
+pnpm add github:sammie-qadri/planning-center-sdk#<tag-or-commit>
+bun add github:sammie-qadri/planning-center-sdk#<tag-or-commit>
 ```
+
+Pin a tag or a commit, as above. Without one, every install takes whatever is on the default branch that day. This package is not published to npm: `npm install planning-center-sdk` (no `github:`) would fetch someone else's package.
 
 > **Prerequisite:** You need a Planning Center developer account and an OAuth application.  
 > Create one at [api.planningcenteronline.com/oauth/applications](https://api.planningcenteronline.com/oauth/applications).
@@ -30,6 +32,46 @@ bun add github:sammie-qadri/planning-center-sdk
 
 ## Quick Start
 
+### Sign in with Planning Center (two calls)
+
+For any server framework. `start()` creates the CSRF state, the PKCE verifier and the nonce. `finish()` checks all three, exchanges the code, verifies the ID token's signature and claims against Planning Center's published keys, and refuses anyone outside your organization.
+
+```ts
+import { createPCOAuth, PCOAuthFlowError } from 'planning-center-sdk'
+
+const auth = createPCOAuth({
+  clientId: process.env.PCO_CLIENT_ID!,
+  clientSecret: process.env.PCO_CLIENT_SECRET!,
+  redirectUri: 'https://yourapp.com/auth/callback',
+  userAgent: 'MyApp/1.0 (contact@example.com)',
+  organizationId: process.env.PCO_ORGANIZATION_ID!, // required
+})
+
+// 1. "Sign in" handler
+const { url, cookieValue, cookie } = await auth.start()
+// set-cookie: cookie.name = cookieValue, with cookie's options plus `secure` in production
+// then redirect to url
+
+// 2. Callback handler
+try {
+  const person = await auth.finish({
+    code: searchParams.get('code'),
+    state: searchParams.get('state'),
+    cookieValue: /* read cookie.name */,
+  })
+  // person.sub, person.organizationId, person.name, person.email are verified
+} catch (err) {
+  if (err instanceof PCOAuthFlowError) {
+    // err.reason: 'state_mismatch' | 'expired' | 'id_token' | ...
+  }
+}
+// delete the cookie either way
+```
+
+By default only the `openid` scope is requested: the person shares who they are and grants no access to church data. Add `scopes: ['people']` (and so on) only if your app calls the API as that person.
+
+`organizationId` is required so that it cannot be forgotten. An app that really is open to every church passes `'any'`.
+
 ### Auth.js v5 provider (Next.js)
 
 The simplest way to add PCO login to a Next.js app using [Auth.js v5](https://authjs.dev/).
@@ -44,7 +86,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     PlanningCenterProvider({
       clientId: process.env.PCO_CLIENT_ID!,
       clientSecret: process.env.PCO_CLIENT_SECRET!,
-      userAgent: 'MyApp/1.0 (contact@example.com)',
+      organizationId: process.env.PCO_ORGANIZATION_ID!, // required
     }),
   ],
 })
@@ -60,6 +102,7 @@ Required environment variables:
 ```env
 PCO_CLIENT_ID=your_client_id
 PCO_CLIENT_SECRET=your_client_secret
+PCO_ORGANIZATION_ID=your_organization_id
 NEXTAUTH_SECRET=generate_with_openssl_rand_base64_32
 ```
 
@@ -156,7 +199,7 @@ const plans = await fetchUpcomingPlans(client, serviceTypeId)
 
 // Plan detail
 const times = await fetchPlanTimes(client, serviceTypeId, planId)
-const members = await fetchPlanTeamMembers(client, serviceTypeId, planId)
+const members = await fetchPlanTeamMembers(client, serviceTypeId, planId) // every page
 
 // Team position assignments  (Map of personId → position name)
 const positions = await fetchTeamPositionAssignments(client, teamId)
@@ -193,6 +236,8 @@ export async function POST(req: Request) {
 ```
 
 The `secret` is the `authenticity_secret` from your webhook subscription in the PCO developer console.
+
+On an edge runtime without `node:crypto`, use `verifyWebhookSignatureAsync` and `await` it. Planning Center may deliver the same event more than once; use the delivery `id` in the payload to ignore repeats.
 
 ---
 
@@ -242,20 +287,23 @@ await revokeToken(config, tokens.access_token, 'access_token')
 ### OIDC
 
 ```ts
-import { buildOidcAuthorizeUrl, parseIdToken, fetchUserInfo } from 'planning-center-sdk'
+import { buildOidcAuthorizeUrl, verifyIdToken, fetchUserInfo } from 'planning-center-sdk'
+
+// Prefer createPCOAuth() above. These are the pieces it is built from.
 
 // Build OIDC authorize URL (openid scope is added automatically)
 const url = buildOidcAuthorizeUrl(config, {
-  scopes: ['people'],
-  nonce: crypto.randomUUID(),  // store in session; validate against id_token.nonce
-  state: crypto.randomUUID(),
+  nonce,  // random; keep it server-side for the check below
+  state,
 })
 
-// After token exchange, parse the ID token payload
-// Note: signature is NOT verified — trust the token only when received
-// directly from the PCO token endpoint over HTTPS. Never parse tokens
-// from untrusted sources.
-const claims = parseIdToken(tokens.id_token!)
+// After token exchange, verify the ID token: signature, issuer, audience,
+// expiry, nonce and organization. Throws PCOIdTokenError otherwise.
+const claims = await verifyIdToken(tokens.id_token!, {
+  clientId: config.clientId,
+  organizationId: process.env.PCO_ORGANIZATION_ID!,
+  nonce,
+})
 console.log(claims.organization_name)
 
 // Fetch fresh user info with the access token
@@ -279,9 +327,13 @@ const userInfo = await fetchUserInfo(tokens.access_token, 'MyApp/1.0')
 
 | Field | Type | Description |
 |---|---|---|
-| `auth` | `PCOAuthMethod` | `{ type: 'bearer', accessToken }` or `{ type: 'basic', appId, appSecret }` |
+| `auth` | `PCOAuthMethod` | `{ type: 'bearer', accessToken }` or `{ type: 'basic', appId, appSecret }`. `accessToken` may be a function returning the current token, for apps that refresh tokens |
 | `userAgent` | `string` | `User-Agent` header |
-| `maxRetries` | `number` | Max retries on HTTP 429 (default: 5) |
+| `maxRetries` | `number` | Max retries on HTTP 429, and on 5xx or network errors for GET (default: 5) |
+| `timeoutMs` | `number` | Give up on one request after this long (default: 15000) |
+| `maxRetryDelayMs` | `number` | Longest wait before a retry, whatever `Retry-After` says (default: 30000) |
+
+`client.get()` also accepts a full Planning Center URL such as `links.next`, and refuses any other host. `fetchAllPages(client, path)` follows `links.next` to the end of a list.
 
 ### `PlanningCenterProviderConfig` (Auth.js)
 
@@ -289,18 +341,24 @@ const userInfo = await fetchUserInfo(tokens.access_token, 'MyApp/1.0')
 |---|---|---|
 | `clientId` | `string` | OAuth client ID |
 | `clientSecret` | `string` | OAuth client secret |
-| `userAgent` | `string` | `User-Agent` header |
-| `scopes` | `string[]` | OAuth scopes (default: `['people']`) |
+| `organizationId` | `string \| number \| 'any'` | Required. Sign-ins from other organizations are refused |
+| `scopes` | `string[]` | Extra scopes beyond `openid` (default: none) |
+
+The Auth.js user id is `<organization id>:<person id>`.
 
 ---
 
 ## Security Notes
 
 - **Never expose your `clientSecret` or webhook `authenticity_secret` in client-side code.** All token exchange and webhook verification must happen server-side.
-- **`parseIdToken` does not verify the JWT signature.** Only use it on tokens received directly from the PCO token endpoint over HTTPS (i.e., tokens you fetched yourself — not tokens passed in from a client).
+- **Sign people in with `createPCOAuth()` or the Auth.js provider.** Both verify the ID token and enforce your organization. `parseIdToken` only decodes; never use it to decide who someone is.
+- **Set the sign-in cookie `httpOnly` and, in production, `secure`.** It holds the PKCE verifier.
 - **Webhook secret:** Store the `PCO_WEBHOOK_SECRET` in an environment variable. Rotate it if it is ever exposed.
 - **PKCE is strongly recommended** for any OAuth flow that runs in a browser or public client. Use `generateCodeVerifier` + `generateCodeChallenge` and pass the result to `buildAuthorizeUrl`.
-- **State parameter:** Always generate a random `state` value, store it in the session, and verify it matches on the callback to prevent CSRF.
+- **State parameter:** If you drive the flow by hand, always generate a random `state` value, store it in the session, and verify it matches on the callback to prevent CSRF. `createPCOAuth()` does this for you.
+- **Errors never include response bodies.** OAuth failures are `PCOError`s carrying only the status and the standard OAuth error code.
+
+To report a security problem, please contact the maintainer privately rather than opening a public issue.
 
 ---
 

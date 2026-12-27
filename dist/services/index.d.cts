@@ -1,4 +1,4 @@
-import { s as PCOPlanTime, H as HalftimeGap, g as PCOClient, t as PCOTeamMember, u as PCOServiceType, v as PCOPlan } from '../index-DP01VBQa.cjs';
+import { s as PCOPlanTime, H as HalftimeGap, g as PCOClient, t as PCOTeamMember, u as PCOServiceType, v as PCOPlan } from '../index-C4dvk4ki.cjs';
 
 /**
  * Fetch service types.
@@ -18,7 +18,7 @@ declare function fetchUpcomingPlans(client: PCOClient, serviceTypeId: string, co
 declare function fetchPlanTimes(client: PCOClient, serviceTypeId: string, planId: string): Promise<PCOPlanTime[]>;
 /**
  * Fetch all team members assigned to a plan.
- * Filters to confirmed (C) and unconfirmed (U) statuses.
+ * Filters to confirmed (C) and unconfirmed (U) statuses. Follows every page.
  */
 declare function fetchPlanTeamMembers(client: PCOClient, serviceTypeId: string, planId: string): Promise<PCOTeamMember[]>;
 /**
@@ -39,6 +39,9 @@ declare function computeHalftimeGaps(planTimes: PCOPlanTime[]): HalftimeGap[];
 /**
  * Parse a PC plan dates string (e.g. "Mar 22, 2026") into YYYY-MM-DD.
  * Handles date ranges by taking the first date.
+ *
+ * The date is rebuilt from its calendar parts in UTC, so the result is the
+ * same day on a server in any timezone.
  */
 declare function parsePCDate(rawDates: string | undefined): string | null;
 

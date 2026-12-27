@@ -5,7 +5,7 @@ declare const PCO_API_BASE = "https://api.planningcenteronline.com";
 /**
  * All available PCO OAuth scopes.
  */
-type PCOScope = 'api' | 'calendar' | 'check_ins' | 'giving' | 'groups' | 'people' | 'publishing' | 'registrations' | 'services' | 'openid';
+type PCOScope = 'api' | 'calendar' | 'check_ins' | 'giving' | 'groups' | 'home' | 'people' | 'publishing' | 'registrations' | 'resources' | 'screens' | 'services' | 'openid';
 /**
  * Configuration for OAuth operations.
  * The library never reads env vars directly — all config is passed explicitly.
@@ -47,10 +47,10 @@ interface PCOTokenIntrospection {
 interface PCOIdTokenClaims {
     iss: string;
     sub: string;
-    aud: string;
+    aud: string | string[];
     name: string;
     email: string;
-    organization_id: number;
+    organization_id: number | string;
     organization_name: string;
     nonce?: string;
     exp: number;
@@ -117,7 +117,12 @@ interface JsonApiCollectionResponse<T = Record<string, unknown>> {
  */
 type PCOAuthMethod = {
     type: 'bearer';
-    accessToken: string;
+    /**
+     * The access token, or a function that returns the current one. Pass a
+     * function when the app refreshes tokens: it is called before every
+     * request, so a renewed token is picked up without a new client.
+     */
+    accessToken: string | (() => string | Promise<string>);
 } | {
     type: 'basic';
     appId: string;
@@ -130,8 +135,12 @@ interface PCOClientConfig {
     auth: PCOAuthMethod;
     /** User-Agent header value (required by PCO API). */
     userAgent: string;
-    /** Max retries on 429 rate limit (default: 5). */
+    /** Max retries on 429 rate limit, and on 5xx/network errors for GET (default: 5). */
     maxRetries?: number;
+    /** Give up on a single request after this long (default: 15000 ms). */
+    timeoutMs?: number;
+    /** Longest wait before any one retry, whatever Retry-After says (default: 30000 ms). */
+    maxRetryDelayMs?: number;
 }
 /**
  * PCO API client interface.
@@ -247,4 +256,4 @@ declare class PCOError extends Error {
     constructor(message: string, statusCode: number, errors?: PCOApiError['errors']);
 }
 
-export { type HalftimeGap as H, type JsonApiCollectionResponse as J, type PCOScope as P, type PCOAuthConfig as a, type PCOTokenResponse as b, type PCOTokenIntrospection as c, type PCOUserInfo as d, type PCOIdTokenClaims as e, type PCOClientConfig as f, type PCOClient as g, type JsonApiResource as h, type JsonApiSingleResponse as i, type PCOApiError as j, type PCOAuthMethod as k, PCOError as l, PCO_API_BASE as m, type PCOPerson as n, type PCOEmail as o, type PCOAddress as p, type PCOHousehold as q, type PCOPhoneNumber as r, type PCOPlanTime as s, type PCOTeamMember as t, type PCOServiceType as u, type PCOPlan as v };
+export { type HalftimeGap as H, type JsonApiResource as J, type PCOScope as P, type PCOAuthConfig as a, type PCOTokenResponse as b, type PCOTokenIntrospection as c, type PCOUserInfo as d, type PCOIdTokenClaims as e, type PCOClientConfig as f, type PCOClient as g, type JsonApiCollectionResponse as h, type JsonApiSingleResponse as i, type PCOApiError as j, type PCOAuthMethod as k, PCOError as l, PCO_API_BASE as m, type PCOPerson as n, type PCOEmail as o, type PCOAddress as p, type PCOHousehold as q, type PCOPhoneNumber as r, type PCOPlanTime as s, type PCOTeamMember as t, type PCOServiceType as u, type PCOPlan as v };

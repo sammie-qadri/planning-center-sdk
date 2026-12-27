@@ -1,4 +1,6 @@
-export { createPCOClient } from './client'
+export { createPCOClient, resolvePCOUrl } from './client'
+export { fetchAllPages } from './paginate'
+export type { FetchAllPagesOptions, AllPages } from './paginate'
 export type {
   PCOClientConfig,
   PCOClient,

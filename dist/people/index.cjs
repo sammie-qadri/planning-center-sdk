@@ -20,6 +20,7 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // src/people/index.ts
 var people_exports = {};
 __export(people_exports, {
+  fetchAllPeople: () => fetchAllPeople,
   fetchCurrentUser: () => fetchCurrentUser,
   fetchCurrentUserEmails: () => fetchCurrentUserEmails,
   fetchCurrentUserPrimaryEmail: () => fetchCurrentUserPrimaryEmail,
@@ -31,6 +32,24 @@ __export(people_exports, {
   fetchPersonPhoneNumbers: () => fetchPersonPhoneNumbers
 });
 module.exports = __toCommonJS(people_exports);
+
+// src/client/paginate.ts
+async function fetchAllPages(client, path, options = {}) {
+  const maxPages = options.maxPages ?? 50;
+  const data = [];
+  const included = [];
+  let next = path;
+  for (let page = 0; next; page++) {
+    if (page >= maxPages) {
+      throw new Error(`Planning Center list exceeded ${maxPages} pages`);
+    }
+    const response = await client.get(next);
+    data.push(...response?.data ?? []);
+    included.push(...response?.included ?? []);
+    next = response?.links?.next ?? null;
+  }
+  return { data, included };
+}
 
 // src/people/api.ts
 function assertNumericId(id, label) {
@@ -64,6 +83,17 @@ async function fetchPeople(client, options) {
   const query = params.toString();
   return client.get(`/people/v2/people${query ? `?${query}` : ""}`);
 }
+async function fetchAllPeople(client, options) {
+  const params = new URLSearchParams({ per_page: "100" });
+  if (options?.include?.length) params.set("include", options.include.join(","));
+  for (const [key, value] of Object.entries(options?.where ?? {})) {
+    params.set(`where[${key}]`, value);
+  }
+  const all = await fetchAllPages(client, `/people/v2/people?${params.toString()}`, {
+    maxPages: options?.maxPages
+  });
+  return { data: all.data, included: all.included };
+}
 async function fetchPerson(client, personId) {
   assertNumericId(personId, "personId");
   const response = await client.get(`/people/v2/people/${personId}`);
@@ -91,6 +121,7 @@ async function fetchPersonHouseholds(client, personId) {
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
+  fetchAllPeople,
   fetchCurrentUser,
   fetchCurrentUserEmails,
   fetchCurrentUserPrimaryEmail,
