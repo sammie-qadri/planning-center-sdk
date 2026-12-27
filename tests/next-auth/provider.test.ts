@@ -5,98 +5,91 @@ describe('PlanningCenterProvider', () => {
   const baseConfig = {
     clientId: 'test-client-id',
     clientSecret: 'test-client-secret',
-    userAgent: 'Test App (test)',
+    organizationId: '4242',
   }
 
-  it('creates provider with correct id and name', () => {
+  it('is an OIDC provider on the Planning Center issuer', () => {
     const provider = PlanningCenterProvider(baseConfig)
     expect(provider.id).toBe('planning-center')
     expect(provider.name).toBe('Planning Center')
-    expect(provider.type).toBe('oauth')
+    expect(provider.type).toBe('oidc')
+    expect(provider.issuer).toBe('https://api.planningcenteronline.com')
   })
 
-  it('sets correct authorization URL', () => {
-    const provider = PlanningCenterProvider(baseConfig)
-    expect(provider.authorization).toEqual({
-      url: 'https://api.planningcenteronline.com/oauth/authorize',
-      params: { scope: 'people' },
-    })
+  it('turns on pkce, state and nonce checks', () => {
+    expect(PlanningCenterProvider(baseConfig).checks).toEqual(['pkce', 'state', 'nonce'])
   })
 
-  it('sets correct token URL', () => {
-    const provider = PlanningCenterProvider(baseConfig)
-    expect(provider.token).toEqual({ url: 'https://api.planningcenteronline.com/oauth/token' })
-  })
-
-  it('uses client_secret_post auth method', () => {
+  it('uses client_secret_post auth method and passes credentials through', () => {
     const provider = PlanningCenterProvider(baseConfig)
     expect(provider.client).toEqual({ token_endpoint_auth_method: 'client_secret_post' })
-  })
-
-  it('passes clientId and clientSecret through', () => {
-    const provider = PlanningCenterProvider(baseConfig)
     expect(provider.clientId).toBe('test-client-id')
     expect(provider.clientSecret).toBe('test-client-secret')
   })
 
-  it('defaults scopes to people', () => {
-    const provider = PlanningCenterProvider(baseConfig)
-    const auth = provider.authorization as { params: { scope: string } }
-    expect(auth.params.scope).toBe('people')
+  it('asks for identity only by default', () => {
+    const auth = PlanningCenterProvider(baseConfig).authorization as { params: { scope: string } }
+    expect(auth.params.scope).toBe('openid')
   })
 
-  it('supports custom scopes', () => {
-    const provider = PlanningCenterProvider({ ...baseConfig, scopes: ['people', 'services'] })
+  it('adds extra scopes after openid without duplicating it', () => {
+    const provider = PlanningCenterProvider({ ...baseConfig, scopes: ['openid', 'people', 'services'] })
     const auth = provider.authorization as { params: { scope: string } }
-    expect(auth.params.scope).toBe('people services')
+    expect(auth.params.scope).toBe('openid people services')
   })
 
-  it('profile() maps PCO data to Auth.js user', () => {
-    const provider = PlanningCenterProvider(baseConfig)
-    const result = provider.profile!({
-      data: {
-        id: '12345',
-        type: 'Person',
-        attributes: {
-          name: 'John Doe',
-          first_name: 'John',
-          last_name: 'Doe',
-          primary_email_address: 'john@example.com',
-          avatar: 'https://example.com/avatar.jpg',
-        },
-      },
-    })
+  it('requires an organization id', () => {
+    expect(() =>
+      PlanningCenterProvider({ clientId: 'a', clientSecret: 'b' } as never),
+    ).toThrow(/organizationId is required/)
+    expect(() => PlanningCenterProvider({ ...baseConfig, organizationId: '' })).toThrow()
+  })
+
+  it('profile() maps verified claims to an Auth.js user keyed by organization and person', () => {
+    const result = PlanningCenterProvider(baseConfig).profile!(
+      { sub: '12345', name: 'John Doe', email: 'john@example.com', organization_id: 4242 },
+      {} as never,
+    )
     expect(result).toEqual({
-      id: '12345',
+      id: '4242:12345',
       name: 'John Doe',
       email: 'john@example.com',
-      image: 'https://example.com/avatar.jpg',
+      image: null,
       pcoPersonId: '12345',
+      pcoOrganizationId: '4242',
     })
   })
 
-  it('profile() handles missing data gracefully', () => {
-    const provider = PlanningCenterProvider(baseConfig)
-    const result = provider.profile!({
-      data: {
-        id: '',
-        type: 'Person',
-        attributes: {
-          name: '',
-          first_name: '',
-          last_name: '',
-        },
-      },
-    })
-    expect(result.id).toBe('')
-    expect(result.name).toBe('')
-    expect(result.email).toBe('')
+  it('profile() refuses another organization', () => {
+    expect(() =>
+      PlanningCenterProvider(baseConfig).profile!(
+        { sub: '12345', organization_id: 9999 },
+        {} as never,
+      ),
+    ).toThrow(/different organization/)
   })
 
-  it('userinfo includes the User-Agent header from config', () => {
+  it('profile() refuses a missing organization even when any is allowed', () => {
+    expect(() =>
+      PlanningCenterProvider({ ...baseConfig, organizationId: 'any' }).profile!(
+        { sub: '12345' },
+        {} as never,
+      ),
+    ).toThrow(/no organization/)
+  })
+
+  it("profile() accepts every organization with 'any'", async () => {
+    const result = await PlanningCenterProvider({ ...baseConfig, organizationId: 'any' }).profile!(
+      { sub: '7', organization_id: 9999 },
+      {} as never,
+    )
+    expect(result.id).toBe('9999:7')
+    expect(result.email).toBeNull()
+  })
+
+  it('profile() refuses a missing or empty person id', () => {
     const provider = PlanningCenterProvider(baseConfig)
-    expect(provider.userinfo).toBeDefined()
-    // The userinfo.request function is tested by checking it exists
-    // Full integration testing would require mocking fetch
+    expect(() => provider.profile!({ sub: '', organization_id: 4242 }, {} as never)).toThrow(/no person id/)
+    expect(() => provider.profile!({ organization_id: 4242 } as never, {} as never)).toThrow(/no person id/)
   })
 })

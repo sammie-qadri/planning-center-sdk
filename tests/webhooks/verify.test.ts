@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { verifyWebhookSignature } from '../../src/webhooks/verify'
+import { verifyWebhookSignature, verifyWebhookSignatureAsync } from '../../src/webhooks/verify'
 import { createHmac } from 'node:crypto'
 
 describe('verifyWebhookSignature', () => {
@@ -39,5 +39,36 @@ describe('verifyWebhookSignature', () => {
     const docBody = '{"data":[{"id":"cac783dc-75e7-4c5b-88e8-502d9d8682ae","type":"EventDelivery","attributes":{"name":"people.v2.events.person.updated","attempt":1}}]}'
     const expectedMac = createHmac('sha256', docSecret).update(docBody).digest('hex')
     expect(verifyWebhookSignature(docSecret, docBody, expectedMac)).toBe(true)
+  })
+
+  it('returns false, without throwing, for a same-length signature that is not hex', () => {
+    const odd = 'é'.repeat(64)
+    expect(verifyWebhookSignature('secret', 'body', odd)).toBe(false)
+    expect(verifyWebhookSignature('secret', 'body', 'z'.repeat(64))).toBe(false)
+  })
+
+  it('returns false for an empty secret', () => {
+    expect(verifyWebhookSignature('', 'body', 'a'.repeat(64))).toBe(false)
+  })
+
+  it('accepts an uppercase hex signature', () => {
+    const sig = createHmac('sha256', 'secret').update('body').digest('hex').toUpperCase()
+    expect(verifyWebhookSignature('secret', 'body', sig)).toBe(true)
+  })
+})
+
+describe('verifyWebhookSignatureAsync', () => {
+  const sig = createHmac('sha256', 'secret').update('body').digest('hex')
+
+  it('agrees with the Node version', async () => {
+    expect(await verifyWebhookSignatureAsync('secret', 'body', sig)).toBe(true)
+    expect(await verifyWebhookSignatureAsync('secret', 'tampered', sig)).toBe(false)
+    expect(await verifyWebhookSignatureAsync('other', 'body', sig)).toBe(false)
+  })
+
+  it('returns false for malformed input', async () => {
+    expect(await verifyWebhookSignatureAsync('secret', 'body', '')).toBe(false)
+    expect(await verifyWebhookSignatureAsync('secret', 'body', 'é'.repeat(64))).toBe(false)
+    expect(await verifyWebhookSignatureAsync('', 'body', sig)).toBe(false)
   })
 })

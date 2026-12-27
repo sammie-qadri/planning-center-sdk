@@ -5,6 +5,7 @@ function assertNumericId(id: string, label: string): void {
   }
 }
 
+import { fetchAllPages } from '../client/paginate'
 import type {
   PCOClient,
   PCOPerson,
@@ -45,7 +46,7 @@ export async function fetchCurrentUserPrimaryEmail(client: PCOClient): Promise<s
 }
 
 /**
- * Fetch a list of people.
+ * Fetch ONE page of people (25 by default). Use `fetchAllPeople` for the whole list.
  * GET /people/v2/people
  * Options: where filters, per_page, offset, include
  */
@@ -69,6 +70,29 @@ export async function fetchPeople(
   }
   const query = params.toString()
   return client.get(`/people/v2/people${query ? `?${query}` : ''}`)
+}
+
+/**
+ * Fetch every person matching the filters, following every page.
+ * GET /people/v2/people
+ */
+export async function fetchAllPeople(
+  client: PCOClient,
+  options?: {
+    where?: Record<string, string>
+    include?: string[]
+    maxPages?: number
+  },
+): Promise<{ data: PCOPerson[]; included: JsonApiCollectionResponse['included'] }> {
+  const params = new URLSearchParams({ per_page: '100' })
+  if (options?.include?.length) params.set('include', options.include.join(','))
+  for (const [key, value] of Object.entries(options?.where ?? {})) {
+    params.set(`where[${key}]`, value)
+  }
+  const all = await fetchAllPages(client, `/people/v2/people?${params.toString()}`, {
+    maxPages: options?.maxPages,
+  })
+  return { data: all.data as PCOPerson[], included: all.included }
 }
 
 /**

@@ -232,6 +232,49 @@ describe('fetchPlanTeamMembers', () => {
   })
 })
 
+describe('fetchPlanTeamMembers pagination', () => {
+  it('follows every page, so a team over 100 is not cut short', async () => {
+    const person = (n: number) => ({
+      id: `m-${n}`, type: 'PlanPerson', attributes: { name: `P${n}`, status: 'C' },
+    })
+    const page1 = Array.from({ length: 100 }, (_, i) => person(i))
+    const page2 = Array.from({ length: 30 }, (_, i) => person(100 + i))
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({ data: page1, links: { next: 'https://api.planningcenteronline.com/services/v2/next?offset=100' } })
+      .mockResolvedValueOnce({ data: page2, links: {} })
+    const members = await fetchPlanTeamMembers({ get } as unknown as PCOClient, '12300', '10001')
+    expect(members).toHaveLength(130)
+    expect(get).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('fetchTeamPositionAssignments pagination', () => {
+  it('resolves positions included on a later page', async () => {
+    const assignment = (person: string, position: string) => ({
+      id: `a-${person}`, type: 'PersonTeamPositionAssignment', attributes: {},
+      relationships: {
+        person: { data: { id: person, type: 'Person' } },
+        team_position: { data: { id: position, type: 'TeamPosition' } },
+      },
+    })
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: [assignment('1', 'pos-b')],
+        included: [{ id: 'pos-a', type: 'TeamPosition', attributes: { name: 'Greeter' } }],
+        links: { next: '/services/v2/teams/45600/person_team_position_assignments?offset=100' },
+      })
+      .mockResolvedValueOnce({
+        data: [assignment('2', 'pos-a')],
+        included: [{ id: 'pos-b', type: 'TeamPosition', attributes: { name: 'Coffee Team' } }],
+      })
+    const positions = await fetchTeamPositionAssignments({ get } as unknown as PCOClient, '45600')
+    expect(positions.get('1')).toBe('Coffee Team')
+    expect(positions.get('2')).toBe('Greeter')
+  })
+})
+
 // ── fetchTeamPositionAssignments ──────────────────────────────────────────────
 
 describe('fetchTeamPositionAssignments', () => {
@@ -403,4 +446,19 @@ describe('parsePCDate', () => {
   it('returns null for empty string', () => {
     expect(parsePCDate('')).toBeNull()
   })
+
+  it.each(['Pacific/Auckland', 'America/Los_Angeles', 'UTC'])(
+    'returns the same calendar day on a server in %s',
+    (tz) => {
+      const before = process.env.TZ
+      process.env.TZ = tz
+      try {
+        expect(parsePCDate('Mar 16, 2026')).toBe('2026-03-16')
+        expect(parsePCDate('Jan 1, 2027')).toBe('2027-01-01')
+      } finally {
+        if (before === undefined) delete process.env.TZ
+        else process.env.TZ = before
+      }
+    },
+  )
 })

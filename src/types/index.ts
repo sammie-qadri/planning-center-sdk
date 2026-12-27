@@ -12,9 +12,12 @@ export type PCOScope =
   | 'check_ins'
   | 'giving'
   | 'groups'
+  | 'home'
   | 'people'
   | 'publishing'
   | 'registrations'
+  | 'resources'
+  | 'screens'
   | 'services'
   | 'openid'
 
@@ -62,10 +65,10 @@ export interface PCOTokenIntrospection {
 export interface PCOIdTokenClaims {
   iss: string
   sub: string
-  aud: string
+  aud: string | string[]
   name: string
   email: string
-  organization_id: number
+  organization_id: number | string
   organization_name: string
   nonce?: string
   exp: number
@@ -132,7 +135,15 @@ export interface JsonApiCollectionResponse<T = Record<string, unknown>> {
  * Authentication method for the API client.
  */
 export type PCOAuthMethod =
-  | { type: 'bearer'; accessToken: string }
+  | {
+      type: 'bearer'
+      /**
+       * The access token, or a function that returns the current one. Pass a
+       * function when the app refreshes tokens: it is called before every
+       * request, so a renewed token is picked up without a new client.
+       */
+      accessToken: string | (() => string | Promise<string>)
+    }
   | { type: 'basic'; appId: string; appSecret: string }
 
 /**
@@ -142,8 +153,12 @@ export interface PCOClientConfig {
   auth: PCOAuthMethod
   /** User-Agent header value (required by PCO API). */
   userAgent: string
-  /** Max retries on 429 rate limit (default: 5). */
+  /** Max retries on 429 rate limit, and on 5xx/network errors for GET (default: 5). */
   maxRetries?: number
+  /** Give up on a single request after this long (default: 15000 ms). */
+  timeoutMs?: number
+  /** Longest wait before any one retry, whatever Retry-After says (default: 30000 ms). */
+  maxRetryDelayMs?: number
 }
 
 /**

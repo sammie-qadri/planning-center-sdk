@@ -1,18 +1,39 @@
-import { PCO_API_BASE } from '../types/index'
+import { PCO_API_BASE, PCOError } from '../types/index'
 import type { PCOAuthConfig, PCOTokenResponse, PCOTokenIntrospection } from '../types/index'
 
-async function postJson<T>(url: string, body: Record<string, string>): Promise<T> {
+const OAUTH_TIMEOUT_MS = 15_000
+
+/**
+ * Builds the error for a failed OAuth call. The response body is NOT put in
+ * the message (apps log messages); only the standard OAuth `error` code is
+ * kept, on `errors`.
+ */
+async function oauthError(response: Response): Promise<PCOError> {
+  let code = 'oauth_error'
+  try {
+    const parsed = (await response.json()) as { error?: unknown }
+    if (typeof parsed?.error === 'string') code = parsed.error
+  } catch {
+    // not JSON: keep the generic code
+  }
+  return new PCOError(`PCO OAuth error: ${response.status} (${code})`, response.status, [
+    { code, detail: code },
+  ])
+}
+
+async function postOAuth(url: string, body: Record<string, string>): Promise<Response> {
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(OAUTH_TIMEOUT_MS),
   })
+  if (!response.ok) throw await oauthError(response)
+  return response
+}
 
-  if (!response.ok) {
-    const text = await response.text()
-    throw new Error(`HTTP ${response.status}: ${text}`)
-  }
-
+async function postJson<T>(url: string, body: Record<string, string>): Promise<T> {
+  const response = await postOAuth(url, body)
   return response.json() as Promise<T>
 }
 
@@ -72,16 +93,7 @@ export async function revokeToken(
     body.token_type_hint = tokenTypeHint
   }
 
-  const response = await fetch(`${PCO_API_BASE}/oauth/revoke`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-
-  if (!response.ok) {
-    const text = await response.text()
-    throw new Error(`HTTP ${response.status}: ${text}`)
-  }
+  await postOAuth(`${PCO_API_BASE}/oauth/revoke`, body)
 }
 
 /**

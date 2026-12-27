@@ -5,6 +5,7 @@ function assertNumericId(id: string, label: string): void {
   }
 }
 
+import { fetchAllPages } from '../client/paginate'
 import type {
   PCOClient,
   PCOPlan,
@@ -68,7 +69,7 @@ export async function fetchPlanTimes(
 
 /**
  * Fetch all team members assigned to a plan.
- * Filters to confirmed (C) and unconfirmed (U) statuses.
+ * Filters to confirmed (C) and unconfirmed (U) statuses. Follows every page.
  */
 export async function fetchPlanTeamMembers(
   client: PCOClient,
@@ -78,8 +79,8 @@ export async function fetchPlanTeamMembers(
   assertNumericId(serviceTypeId, 'serviceTypeId')
   assertNumericId(planId, 'planId')
   const url = `/services/v2/service_types/${serviceTypeId}/plans/${planId}/team_members?per_page=100&fields[PlanPerson]=name,status,team_position_name,person`
-  const data = await client.get<JsonApiCollectionResponse>(url)
-  return ((data.data ?? []) as PCOTeamMember[]).filter(
+  const { data } = await fetchAllPages(client, url)
+  return (data as PCOTeamMember[]).filter(
     m => m.attributes.status === 'C' || m.attributes.status === 'U'
   )
 }
@@ -94,16 +95,17 @@ export async function fetchTeamPositionAssignments(
 ): Promise<Map<string, string>> {
   assertNumericId(teamId, 'teamId')
   const personPositions = new Map<string, string>()
-  const data = await client.get<{ data: PCOAssignment[]; included?: PCOTeamPosition[] }>(
+  const all = await fetchAllPages(
+    client,
     `/services/v2/teams/${teamId}/person_team_position_assignments?per_page=100&include=team_position&fields[PersonTeamPositionAssignment]=person,team_position&fields[TeamPosition]=name`
   )
 
   const positionNames = new Map<string, string>()
-  for (const item of data.included ?? []) {
+  for (const item of all.included as PCOTeamPosition[]) {
     positionNames.set(item.id, item.attributes.name)
   }
 
-  for (const assignment of data.data ?? []) {
+  for (const assignment of all.data as PCOAssignment[]) {
     const positionId = assignment.relationships?.team_position?.data
     const posId = positionId && !Array.isArray(positionId) ? positionId.id : undefined
     const positionName = posId ? positionNames.get(posId) : undefined
@@ -156,11 +158,15 @@ export function computeHalftimeGaps(planTimes: PCOPlanTime[]): HalftimeGap[] {
 /**
  * Parse a PC plan dates string (e.g. "Mar 22, 2026") into YYYY-MM-DD.
  * Handles date ranges by taking the first date.
+ *
+ * The date is rebuilt from its calendar parts in UTC, so the result is the
+ * same day on a server in any timezone.
  */
 export function parsePCDate(rawDates: string | undefined): string | null {
   if (!rawDates) return null
   const firstPart = rawDates.split(' - ')[0].trim()
   const d = new Date(firstPart)
   if (isNaN(d.getTime())) return null
-  return d.toISOString().split('T')[0]
+  const utc = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
+  return utc.toISOString().split('T')[0]
 }

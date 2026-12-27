@@ -5,6 +5,7 @@ import {
   fetchCurrentUserEmails,
   fetchCurrentUserPrimaryEmail,
   fetchPeople,
+  fetchAllPeople,
   fetchPerson,
   fetchPersonEmails,
   fetchPersonPhoneNumbers,
@@ -256,5 +257,29 @@ describe('fetchPersonHouseholds', () => {
     const client = createMockClient(() => ({ data: [] }))
     const households = await fetchPersonHouseholds(client, '1')
     expect(households).toEqual([])
+  })
+})
+
+describe('fetchAllPeople', () => {
+  it('follows every page with filters and includes', async () => {
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({ data: [{ id: '1' }], included: [{ id: 'e1' }], links: { next: '/people/v2/people?offset=100' } })
+      .mockResolvedValueOnce({ data: [{ id: '2' }] })
+    const client = { get, post: vi.fn(), patch: vi.fn(), delete: vi.fn() } as unknown as PCOClient
+    const all = await fetchAllPeople(client, { where: { status: 'active' }, include: ['emails'] })
+    expect(all.data.map((p) => p.id)).toEqual(['1', '2'])
+    expect(all.included).toHaveLength(1)
+    const first = new URL(`https://x${get.mock.calls[0][0]}`)
+    expect(first.searchParams.get('per_page')).toBe('100')
+    expect(first.searchParams.get('include')).toBe('emails')
+    expect(first.searchParams.get('where[status]')).toBe('active')
+  })
+
+  it('works with no options', async () => {
+    const get = vi.fn().mockResolvedValueOnce({ data: [] })
+    const all = await fetchAllPeople({ get } as unknown as PCOClient)
+    expect(all.data).toEqual([])
+    expect(get).toHaveBeenCalledWith('/people/v2/people?per_page=100')
   })
 })

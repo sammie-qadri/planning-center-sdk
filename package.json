@@ -1,6 +1,6 @@
 {
   "name": "planning-center-sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "TypeScript SDK for Planning Center Online OAuth and API — supports Auth.js v5, People, Services, Webhooks, OIDC, PKCE, and rate-limited API client",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -35,8 +35,12 @@
   },
   "files": [
     "dist",
-    "package.json"
+    "package.json",
+    "LICENSE"
   ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",

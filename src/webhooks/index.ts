@@ -1,1 +1,1 @@
-export { verifyWebhookSignature } from './verify'
+export { verifyWebhookSignature, verifyWebhookSignatureAsync } from './verify'
